@@ -1,0 +1,133 @@
+import { useState } from 'react';
+import { TrendingUp, TrendingDown, Wallet, Scale } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import AppSidebar from '@/components/AppSidebar';
+import StatCard from '@/components/StatCard';
+import TransactionList from '@/components/TransactionList';
+import CategoryChart from '@/components/CategoryChart';
+import MonthlyChart from '@/components/MonthlyChart';
+import BudgetProgress from '@/components/BudgetProgress';
+import SubscriptionsList from '@/components/SubscriptionsList';
+import DuplicateAlerts from '@/components/DuplicateAlerts';
+import TransactionsPage from '@/pages/TransactionsPage';
+import IncomePage from '@/pages/IncomePage';
+import SubscriptionsPage from '@/pages/SubscriptionsPage';
+import BudgetsPage from '@/pages/BudgetsPage';
+import ImportPage from '@/pages/ImportPage';
+import ReportsPage from '@/pages/ReportsPage';
+import SettingsPage from '@/pages/SettingsPage';
+import { formatCurrency } from '@/lib/mock-data';
+import { useTransactions, useIncomes, useSubscriptions } from '@/hooks/use-data-store';
+import { useAuth } from '@/hooks/use-auth';
+
+const months = [
+  { value: '01', label: 'ינואר' }, { value: '02', label: 'פברואר' },
+  { value: '03', label: 'מרץ' }, { value: '04', label: 'אפריל' },
+  { value: '05', label: 'מאי' }, { value: '06', label: 'יוני' },
+  { value: '07', label: 'יולי' }, { value: '08', label: 'אוגוסט' },
+  { value: '09', label: 'ספטמבר' }, { value: '10', label: 'אוקטובר' },
+  { value: '11', label: 'נובמבר' }, { value: '12', label: 'דצמבר' },
+];
+const years = Array.from({ length: 16 }, (_, i) => String(2020 + i));
+
+export default function Index() {
+  const [currentPage, setCurrentPage] = useState('dashboard');
+  const now = new Date();
+  const [selectedMonth, setSelectedMonth] = useState(String(now.getMonth() + 1).padStart(2, '0'));
+  const [selectedYear, setSelectedYear] = useState(String(now.getFullYear()));
+  const { profile, householdMembers } = useAuth();
+
+  const allTransactions = useTransactions();
+  const allIncomes = useIncomes();
+  const allSubscriptions = useSubscriptions();
+
+  const filteredTransactions = allTransactions.filter(t => {
+    const d = new Date(t.date);
+    return String(d.getMonth() + 1).padStart(2, '0') === selectedMonth && String(d.getFullYear()) === selectedYear;
+  });
+  const filteredIncomes = allIncomes.filter(i => {
+    const d = new Date(i.date);
+    return String(d.getMonth() + 1).padStart(2, '0') === selectedMonth && String(d.getFullYear()) === selectedYear;
+  });
+
+  const totalIncome = filteredIncomes.reduce((sum, i) => sum + i.amount, 0);
+  const totalExpenses = filteredTransactions.reduce((sum, t) => sum + t.amount, 0);
+  const netBalance = totalIncome - totalExpenses;
+
+  const monthLabel = months.find(m => m.value === selectedMonth)?.label ?? '';
+
+  const greeting = householdMembers.length > 1
+    ? `שלום, ${householdMembers.map(m => m.display_name || 'משתמש').join(' ו')} 👋`
+    : `שלום, ${profile?.display_name || 'משתמש'} 👋`;
+
+  const renderPage = () => {
+    switch (currentPage) {
+      case 'transactions': return <TransactionsPage />;
+      case 'income': return <IncomePage />;
+      case 'subscriptions': return <SubscriptionsPage />;
+      case 'budgets': return <BudgetsPage />;
+      case 'import': return <ImportPage />;
+      case 'reports': return <ReportsPage />;
+      case 'settings': return <SettingsPage />;
+      default: return (
+        <>
+          <div className="mb-8 flex items-center justify-between flex-wrap gap-4">
+            <div>
+              <h2 className="text-2xl font-bold text-foreground">{greeting}</h2>
+              <p className="text-muted-foreground text-sm mt-1">סיכום פיננסי ל{monthLabel} {selectedYear}</p>
+            </div>
+            <div className="flex gap-2">
+              <Select value={selectedMonth} onValueChange={setSelectedMonth}>
+                <SelectTrigger className="w-[120px]"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {months.map(m => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <Select value={selectedYear} onValueChange={setSelectedYear}>
+                <SelectTrigger className="w-[90px]"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {years.map(y => <SelectItem key={y} value={y}>{y}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <DuplicateAlerts transactions={allTransactions} incomes={allIncomes} subscriptions={allSubscriptions} />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+            <StatCard title="הכנסות החודש" value={formatCurrency(totalIncome)} icon={TrendingUp} variant="success" />
+            <StatCard title="הוצאות החודש" value={formatCurrency(totalExpenses)} icon={TrendingDown} variant="destructive" subtitle={`${filteredTransactions.length} עסקאות`} />
+            <StatCard title="יתרה נטו" value={formatCurrency(netBalance)} icon={Scale} variant={netBalance >= 0 ? 'success' : 'destructive'} />
+            <StatCard title="חסכון חודשי" value={totalIncome > 0 ? `${((netBalance / totalIncome) * 100).toFixed(0)}%` : '0%'} icon={Wallet} subtitle={`${formatCurrency(netBalance)} נחסכו`} />
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+            <MonthlyChart />
+            <CategoryChart transactions={filteredTransactions} />
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div className="lg:col-span-2">
+              <TransactionList transactions={filteredTransactions} />
+            </div>
+            <div className="space-y-4">
+              <BudgetProgress />
+              <SubscriptionsList />
+            </div>
+          </div>
+        </>
+      );
+    }
+  };
+
+  return (
+    <div className="flex min-h-screen">
+      <AppSidebar currentPage={currentPage} onNavigate={setCurrentPage} />
+      <main className="flex-1 p-6 pt-16 md:pt-6 lg:p-8 overflow-auto">
+        <div className="max-w-6xl mx-auto">
+          {renderPage()}
+        </div>
+      </main>
+    </div>
+  );
+}
